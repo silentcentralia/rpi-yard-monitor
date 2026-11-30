@@ -1,0 +1,109 @@
+# 系统配置。
+#
+# 每一项都必须显式写出：代码里不再有兜底值，缺项时检测进程会拒绝启动、把缺的那几项
+# 列出来（必需项清单见 src/utils/config_loader.py 的 REQUIRED_CONFIG）。新增配置项
+# 时，这份示例和那份清单要一起补——两处不同步，缺项就要等到部署时才暴露。
+#
+# 敏感信息（API Key、R2 密钥等）不写在这里，走环境变量。
+
+# 摄像头配置
+camera:
+  device: 0                    # 摄像头设备索引 (/dev/video0)
+  # 分辨率 [width, height]。它同时决定 libcamera 挑哪个传感器读出模式：
+  # 16:9（如 1280x720）会落到 IMX219 的 1920x1080 裁剪档，只用中央约 26% 的传感器
+  # 面积；1640x1232 走全阵列 2x2 合并档，视野最宽、暗光读出噪声更低。
+  resolution: [1640, 1232]
+  # 帧率同时决定曝光上限：1 fps 把 FrameDurationLimits 钉在 (1s, 1s)，曝光物理上
+  # 不可能超过 1 秒，等于给运动模糊封顶（见 docs/camera-tuning.md），也是算力最低的一档。
+  fps: 1                       # 目标帧率
+  tuning: config/imx219-tuning.json  # 摄像头调参文件（相对项目根目录），留空用系统默认
+
+# 检测配置
+detection:
+  model_path: models/yolov8n.pt  # YOLO 模型文件（相对项目根目录）
+  # 模型输入边长。相机 resolution（1640x1232）会先 letterbox 到这个尺寸再推理：
+  # 640 相当于横向 2.56x 下采样，院子远处的猫只剩十几个像素；960 是召回与算力
+  # 的折中（1640/960 ≈ 1.7x）。调大前先量内存：systemd 单元里有 MemoryMax。
+  imgsz: 960
+  # 模型内部的置信度下限，必须低于下面 thresholds 里的每一个值。
+  # ultralytics predict 默认 conf=0.25：不显式传这个参数的话，配置里低于 0.25
+  # 的阈值会在模型内部被截断，面板上写了 10% 也等于没写。
+  conf_floor: 0.05
+  # 运动检测阈值：**最大运动连通域面积**占处理帧面积的比例（面板里按千分比显示，
+  # 例如这里 0.002 在面板上是 2‰）。按最大连通域而不是变化像素总数来判：院子
+  # 远处的猫整只也只占很小一块，用总面积口径会被风吹草动和噪点淹没。量级参考：
+  # 0.002 能看见远处的小目标，0.02 只能看见占满画面的动静。
+  motion_threshold: 0.002
+  # 运动比较前缩放到该宽度。它决定远处小目标还剩多少对比度：320 宽时一只远处的
+  # 猫会被 INTER_AREA 平均掉，等于永远不触发推理。
+  motion_process_width: 640
+  # 运动后这段时间内仍允许推理（秒）。推理闸门可能比运动晚几秒才打开，按「当帧
+  # 有没有运动」判定的话，闸门打开那帧刚好静止的目标永远不会被推理看到。
+  motion_hold_seconds: 10.0
+  cooldown_seconds: 30         # 同目标冷却时间（秒）：冷却期内不再重复处理（存图/上传/推送）
+  # YOLO 推理最小间隔（秒）。这个闸门不分类别，调大是拿检测延迟换 CPU：
+  # 新目标最坏要等这么久才会被推理看到。
+  inference_interval: 5.0
+  targets:                     # 检测目标类别，对应面板设置里的「检测类别」开关。
+    - cat                      # 只列 cat 就是不检测人，反过来说也一样；
+    - person                   # 其余检测照常（实时图、运动检测、手动保存都不受影响）
+  thresholds:                  # 各类置信度阈值（0-1）
+    cat: 0.5
+    person: 0.5
+
+# 存储配置
+storage:
+  local_retention_days: 7      # 本地图像保留天数
+  local_path: /data            # 本地存储路径
+
+# R2 上传配置
+r2:
+  bucket_name: your-bucket-name
+  endpoint_url: https://<account-id>.r2.cloudflarestorage.com
+  # 实时帧写入本地中转目录的间隔（秒）。实时图不再是树莓派定时上传 R2：面板
+  # 打开时由 Web Worker 经隧道从树莓派现拉最新帧（控制服务读 /dev/shm/realtime/），
+  # 拉到后才镜像一份到 R2 当兜底（隧道断开时显示最后一张真正看过的图）。
+  # 不开网页时零实时图流量。这个间隔是「拉取到的画面新鲜度」的上界，面板默认
+  # 5 秒刷一次，10 秒够用；觉得卡就把面板的「实时刷新」调小，或把这里调小。
+  realtime_upload_interval: 10
+
+# 推送配置
+push:
+  # Workers 基础 URL（不要包含 /api/push，代码会自动添加）
+  worker_url: https://your-worker.your-domain.workers.dev
+  # 是否发送 Telegram 通知。关闭后完全不发请求，也不会往 /data/pending 写
+  # 推送任务；图像照常上传 R2，Web 界面和检测历史不受影响
+  enabled: true
+
+# 后备控制通道配置
+#
+# 隧道断开时外部无法访问树莓派，控制服务改为主动轮询 Worker 取指令。
+# worker_url 留空则不启用，控制服务照常提供本地 HTTP 接口。
+control:
+  worker_url: https://your-worker.your-domain.workers.dev
+  poll_interval: 1800          # 轮询间隔（秒）。指令延迟的上界就是这个值
+
+# 网络恢复配置
+network:
+  # 连通性探测地址（HEAD 请求）。探针只用来判断树莓派能不能连外网、要不要重试
+  # pending 队列；之前拿 push worker 的 URL 当探针，页面不打开时也每天固定打
+  # 1400+ 次 worker 请求（404 也计 worker 请求数），换成公网端点后健康检查不再
+  # 占用 Worker 请求额度，也不会在 worker 宕机时连坐停掉 R2 上传的重试
+  check_url: https://cloudflare.com/cdn-cgi/trace
+  check_interval: 300          # 网络状态检测间隔（秒）
+  retry_interval: 30           # 缓存任务重试间隔（秒，网络在线时生效）
+  max_retries: 30              # 单个任务最大重试次数（按 retry_interval 折算总时长）
+
+# 日志配置
+logging:
+  level: INFO
+  file: /data/logs/detections.log
+
+# Web 配置
+web:
+  refresh_interval: 5          # Web 实时图片刷新频率（秒，1-30）
+
+# 注意：敏感信息（API Key、R2 密钥等）请通过环境变量设置：
+# R2_ACCESS_KEY - R2 访问密钥
+# R2_SECRET_KEY - R2 密钥
+# PUSH_API_KEY - 推送接口密钥

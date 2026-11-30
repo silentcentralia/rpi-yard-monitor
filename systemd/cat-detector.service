@@ -1,0 +1,30 @@
+[Unit]
+Description=Cat Detection System
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 请将用户名和项目路径修改为你的实际环境
+User=pi
+WorkingDirectory=/home/pi/rpi-yard-monitor
+# 必须以模块方式运行：main.py 使用包内相对导入，直接执行 src/main.py 会失败
+ExecStart=/home/pi/rpi-yard-monitor/.venv/bin/python -m src.main
+# 重启策略：任何退出都重启（包括正常退出）
+Restart=always
+RestartSec=10
+# 防止无限重启循环：5分钟内最多重启5次
+StartLimitInterval=300
+StartLimitBurst=5
+# 环境变量
+EnvironmentFile=/home/pi/rpi-yard-monitor/.env
+Environment=PYTHONUNBUFFERED=1
+# 资源限制。imgsz 960 下进程峰值实测 512 MB（640 是 475 MB，含 torch/cv2/boto3
+# 的常驻占用），512M 会把 OOM 杀进程的风险压到零余量；2 GB 机型给 768M 仍有
+# 1 GB 以上留给系统
+MemoryMax=768M
+# 确保进程在超时时被终止
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

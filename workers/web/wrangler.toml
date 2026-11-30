@@ -1,0 +1,18 @@
+name = "rpi-yard-monitor-web"
+main = "src/index.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+# R2 存储桶绑定
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "your-r2-bucket-name"
+
+# KV 存储（用于防暴力破解与后备指令槽）
+[[kv_namespaces]]
+binding = "KV"
+id = "your-kv-namespace-id"
+
+# 注意：敏感信息请使用 wrangler secret put 设置
+# wrangler secret put JWT_SECRET
+# wrangler secret put WEB_PASSWORD

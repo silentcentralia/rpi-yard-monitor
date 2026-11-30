@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.venv-dev/
+venv/
+*.so
+uv.lock
+
+# 环境变量和配置（敏感信息）
+.env
+.env.local
+.dev.vars
+config/config.yaml
+
+# 本地配置备份
+config/*.bak*
+
+# 数据目录（系统路径）
+/data/
+data/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Workers
+workers/web/node_modules/
+workers/push/node_modules/
+workers/web/.wrangler/
+workers/push/.wrangler/
+workers/web/dist/
+workers/push/dist/
+
+# Models (large files)
+models/*.pt
+models/*.onnx
+models/*.pth
+
+# Logs
+*.log
+
+# Node
+node_modules/
+package-lock.json
+
+# Cloudflare
+.wrangler/
+.mf/

@@ -1,0 +1,16 @@
+{
+  "name": "rpi-yard-monitor-shared",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260911.1",
+    "typescript": "^5.0.0",
+    "vitest": "^5.0.0"
+  }
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=Cat Detector Control Service
+After=network.target
+
+[Service]
+Type=simple
+# 请将用户名和项目路径修改为你的实际环境
+User=pi
+WorkingDirectory=/home/pi/rpi-yard-monitor
+ExecStart=/home/pi/rpi-yard-monitor/.venv/bin/python scripts/control_service.py
+Restart=on-failure
+RestartSec=5
+EnvironmentFile=/home/pi/rpi-yard-monitor/.env
+
+[Install]
+WantedBy=multi-user.target
